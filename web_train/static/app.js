@@ -1,6 +1,7 @@
 const state = {
   latest: null,
   networkKey: null,
+  dataPreviewKey: null,
   replayIndex: null,
   replayFollow: true,
 };
@@ -14,6 +15,10 @@ const els = {
   metricTrain: document.querySelector("#metric-train"),
   metricVal: document.querySelector("#metric-val"),
   metricBest: document.querySelector("#metric-best"),
+  familyMetricEpoch: document.querySelector("#family-metric-epoch"),
+  familyMetricRows: document.querySelector("#family-metric-rows"),
+  dataPreviewStatus: document.querySelector("#data-preview-status"),
+  dataPreviewGrid: document.querySelector("#data-preview-grid"),
   lossChart: document.querySelector("#loss-chart"),
   predictionGrid: document.querySelector("#prediction-grid"),
   replayGrid: document.querySelector("#replay-grid"),
@@ -51,6 +56,24 @@ function payloadFromForm() {
     patch_size: numericField(els.form, "patch_size"),
     seed: numericField(els.form, "seed"),
     eval_seed: numericField(els.form, "eval_seed"),
+    flat_weight: numericField(els.form, "flat_weight"),
+    trend_weight: numericField(els.form, "trend_weight"),
+    sine_weight: numericField(els.form, "sine_weight"),
+    noisy_sine_weight: numericField(els.form, "noisy_sine_weight"),
+    jump_weight: numericField(els.form, "jump_weight"),
+    freq_min: numericField(els.form, "freq_min"),
+    freq_max: numericField(els.form, "freq_max"),
+    amplitude_min: numericField(els.form, "amplitude_min"),
+    amplitude_max: numericField(els.form, "amplitude_max"),
+    trend_min: numericField(els.form, "trend_min"),
+    trend_max: numericField(els.form, "trend_max"),
+    offset_min: numericField(els.form, "offset_min"),
+    offset_max: numericField(els.form, "offset_max"),
+    noise_min: numericField(els.form, "noise_min"),
+    noise_max: numericField(els.form, "noise_max"),
+    jump_prob: numericField(els.form, "jump_prob"),
+    jump_size_min: numericField(els.form, "jump_size_min"),
+    jump_size_max: numericField(els.form, "jump_size_max"),
     record_snapshots: Boolean(data.get("record_snapshots")),
   };
   return payload;
@@ -68,6 +91,10 @@ async function api(path, body = null) {
 
 async function getNetwork(payload) {
   return api("/api/network", payload);
+}
+
+async function getDataPreview(payload) {
+  return api("/api/data-preview", payload);
 }
 
 async function getState() {
@@ -179,6 +206,19 @@ function drawLoss(history) {
   });
 }
 
+function renderFamilyMetrics(history) {
+  const last = history[history.length - 1] || null;
+  const values = last?.val_by_family || {};
+  els.familyMetricEpoch.textContent = last ? `Epoch ${last.epoch}` : "--";
+  const familyNames = ["flat", "trend", "sine", "noisy_sine", "jump"];
+  els.familyMetricRows.innerHTML = familyNames.map((family) => `
+    <tr>
+      <td>${escapeHtml(family)}</td>
+      <td>${fmt(values[family])}</td>
+    </tr>
+  `).join("");
+}
+
 function renderPredictions(predictions) {
   drawPredictionGrid(els.predictionGrid, predictions);
 }
@@ -202,6 +242,27 @@ function drawPredictionGrid(container, predictions) {
       actual: rows.map((row) => ({ x: row.t, y: row.actual })),
       pred: rows.map((row) => ({ x: row.t, y: row.pred })),
     }, { colors: ["#17202a", "#2563eb"] });
+  });
+}
+
+function drawDataPreviewGrid(container, previews) {
+  const names = Object.keys(previews || {});
+  if (!names.length) {
+    container.innerHTML = "";
+    return;
+  }
+  container.innerHTML = names.map((name) => `
+    <div class="prediction">
+      <h2>${name}</h2>
+      <canvas data-family="${name}" width="520" height="230"></canvas>
+    </div>
+  `).join("");
+  container.querySelectorAll("canvas").forEach((canvas) => {
+    const name = canvas.dataset.family;
+    const rows = previews[name] || [];
+    drawChart(canvas, {
+      sample: rows.map((row) => ({ x: row.t, y: row.value })),
+    }, { colors: ["#0f766e"] });
   });
 }
 
@@ -277,6 +338,23 @@ async function renderNetwork(config) {
   }
 }
 
+async function renderDataPreview(config) {
+  const key = JSON.stringify(config);
+  if (state.dataPreviewKey === key) return;
+  state.dataPreviewKey = key;
+  els.dataPreviewStatus.textContent = "Updating";
+  try {
+    const preview = await getDataPreview(config);
+    drawDataPreviewGrid(els.dataPreviewGrid, preview.families || {});
+    els.dataPreviewStatus.textContent = "Current controls";
+  } catch (err) {
+    state.dataPreviewKey = null;
+    els.dataPreviewStatus.textContent = "Preview error";
+    els.dataPreviewGrid.innerHTML = "";
+    els.error.textContent = err.message;
+  }
+}
+
 function renderFlow(flow) {
   return flow.map((node) => `
     <div class="flow-step ${node.children ? "flow-step-wide" : ""}">
@@ -300,9 +378,12 @@ function render(data) {
   state.latest = data;
   updateMetrics(data);
   drawLoss(data.history || []);
+  renderFamilyMetrics(data.history || []);
   renderPredictions(data.predictions || {});
   renderReplay(data.snapshots || []);
-  renderNetwork(activeConfig(data));
+  const config = activeConfig(data);
+  renderNetwork(config);
+  renderDataPreview(config);
 }
 
 async function refresh() {
@@ -349,7 +430,10 @@ document.querySelectorAll(".tabs button").forEach((button) => {
 els.form.addEventListener("input", () => {
   if (els.form.querySelector("input:disabled")) return;
   state.networkKey = null;
-  renderNetwork(payloadFromForm());
+  state.dataPreviewKey = null;
+  const config = payloadFromForm();
+  renderNetwork(config);
+  renderDataPreview(config);
 });
 
 refresh();

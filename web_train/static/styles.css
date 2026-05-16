@@ -69,6 +69,23 @@ form {
   gap: 12px;
 }
 
+fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+legend {
+  padding: 0 4px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 750;
+}
+
 label {
   display: grid;
   gap: 5px;
@@ -237,6 +254,10 @@ main {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 14px;
+}
+
+.metric-panel {
+  margin-top: 14px;
 }
 
 .panel-head {
