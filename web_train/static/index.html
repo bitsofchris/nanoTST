@@ -14,28 +14,83 @@
     </div>
 
     <form id="config-form">
-      <label>Run name <input name="run_name" placeholder="web_smoke"></label>
-      <div class="split">
-        <label>Train series <input name="train_series" type="number" value="500" min="1"></label>
-        <label>Eval series <input name="eval_series" type="number" value="150" min="1"></label>
-      </div>
-      <div class="split">
-        <label>Epochs <input name="epochs" type="number" value="25" min="1"></label>
-        <label>Batch <input name="batch_size" type="number" value="64" min="1"></label>
-      </div>
-      <label>Learning rate <input name="lr" type="number" value="0.0003" min="0.000001" step="0.0001"></label>
-      <div class="split">
-        <label>d_model <input name="d_model" type="number" value="64" min="1"></label>
-        <label>Heads <input name="n_heads" type="number" value="4" min="1"></label>
-      </div>
-      <div class="split">
-        <label>Layers <input name="n_layers" type="number" value="2" min="1"></label>
-        <label>Patch <input name="patch_size" type="number" value="32" min="1"></label>
-      </div>
-      <div class="split">
-        <label>Seed <input name="seed" type="number" value="77"></label>
-        <label>Eval seed <input name="eval_seed" type="number" value="78"></label>
-      </div>
+      <fieldset>
+        <legend>Run</legend>
+        <label>Run name <input name="run_name" placeholder="web_smoke"></label>
+        <div class="split">
+          <label>Train series <input name="train_series" type="number" value="500" min="1"></label>
+          <label>Eval series <input name="eval_series" type="number" value="150" min="1"></label>
+        </div>
+        <div class="split">
+          <label>Epochs <input name="epochs" type="number" value="25" min="1"></label>
+          <label>Batch <input name="batch_size" type="number" value="64" min="1"></label>
+        </div>
+        <label>Learning rate <input name="lr" type="number" value="0.0003" min="0.000001" step="0.0001"></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Model</legend>
+        <div class="split">
+          <label>d_model <input name="d_model" type="number" value="64" min="1"></label>
+          <label>Heads <input name="n_heads" type="number" value="4" min="1"></label>
+        </div>
+        <div class="split">
+          <label>Layers <input name="n_layers" type="number" value="2" min="1"></label>
+          <label>Patch <input name="patch_size" type="number" value="32" min="1"></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Data Mix</legend>
+        <div class="split">
+          <label>Flat <input name="flat_weight" type="number" value="1" min="0" step="0.1"></label>
+          <label>Trend <input name="trend_weight" type="number" value="1" min="0" step="0.1"></label>
+        </div>
+        <div class="split">
+          <label>Sine <input name="sine_weight" type="number" value="1" min="0" step="0.1"></label>
+          <label>Noisy sine <input name="noisy_sine_weight" type="number" value="1" min="0" step="0.1"></label>
+        </div>
+        <div class="split">
+          <label>Jump <input name="jump_weight" type="number" value="1" min="0" step="0.1"></label>
+          <label>Jump prob <input name="jump_prob" type="number" value="1" min="0" max="1" step="0.05"></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Factor Ranges</legend>
+        <div class="split">
+          <label>Freq min <input name="freq_min" type="number" value="2" step="0.5"></label>
+          <label>Freq max <input name="freq_max" type="number" value="20" step="0.5"></label>
+        </div>
+        <div class="split">
+          <label>Amp min <input name="amplitude_min" type="number" value="0.5" step="0.1"></label>
+          <label>Amp max <input name="amplitude_max" type="number" value="2.5" step="0.1"></label>
+        </div>
+        <div class="split">
+          <label>Trend min <input name="trend_min" type="number" value="-0.5" step="0.1"></label>
+          <label>Trend max <input name="trend_max" type="number" value="0.5" step="0.1"></label>
+        </div>
+        <div class="split">
+          <label>Offset min <input name="offset_min" type="number" value="-5" step="0.5"></label>
+          <label>Offset max <input name="offset_max" type="number" value="5" step="0.5"></label>
+        </div>
+        <div class="split">
+          <label>Noise min <input name="noise_min" type="number" value="0.02" min="0" step="0.01"></label>
+          <label>Noise max <input name="noise_max" type="number" value="0.20" min="0" step="0.01"></label>
+        </div>
+        <div class="split">
+          <label>Jump min <input name="jump_size_min" type="number" value="-2.5" step="0.25"></label>
+          <label>Jump max <input name="jump_size_max" type="number" value="2.5" step="0.25"></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Seeds</legend>
+        <div class="split">
+          <label>Seed <input name="seed" type="number" value="77"></label>
+          <label>Eval seed <input name="eval_seed" type="number" value="78"></label>
+        </div>
+      </fieldset>
       <label class="check-row">
         <input name="record_snapshots" type="checkbox">
         <span>Persist replay snapshots</span>
@@ -67,6 +122,7 @@
 
     <nav class="tabs">
       <button class="active" data-tab="training">Training</button>
+      <button data-tab="data">Data</button>
       <button data-tab="predictions">Predictions</button>
       <button data-tab="replay">Replay</button>
       <button data-tab="network">Network</button>
@@ -79,6 +135,28 @@
           <h2>Loss</h2>
         </div>
         <canvas id="loss-chart" width="920" height="320"></canvas>
+      </div>
+      <div class="panel metric-panel">
+        <div class="panel-head">
+          <h2>Per-Family Validation</h2>
+          <strong id="family-metric-epoch">--</strong>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Family</th><th>Validation loss</th></tr>
+          </thead>
+          <tbody id="family-metric-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="data" class="tab">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Data Samples</h2>
+          <strong id="data-preview-status">Current controls</strong>
+        </div>
+        <div id="data-preview-grid" class="prediction-grid"></div>
       </div>
     </section>
 
