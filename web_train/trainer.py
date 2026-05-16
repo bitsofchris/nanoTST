@@ -11,7 +11,7 @@ import traceback
 
 import torch
 
-from nanotst.concept_data import generate_labeled_data, make_concept_cases
+from nanotst.concept_data import FAMILY_NAMES, generate_labeled_data, make_concept_cases, make_family_preview
 from nanotst.model import NanoTST
 
 
@@ -33,6 +33,24 @@ class TrainingConfig:
     patch_size: int = 32
     seed: int = 77
     eval_seed: int = 78
+    flat_weight: float = 1.0
+    trend_weight: float = 1.0
+    sine_weight: float = 1.0
+    noisy_sine_weight: float = 1.0
+    jump_weight: float = 1.0
+    freq_min: float = 2.0
+    freq_max: float = 20.0
+    amplitude_min: float = 0.5
+    amplitude_max: float = 2.5
+    trend_min: float = -0.5
+    trend_max: float = 0.5
+    offset_min: float = -5.0
+    offset_max: float = 5.0
+    noise_min: float = 0.02
+    noise_max: float = 0.20
+    jump_prob: float = 1.0
+    jump_size_min: float = -2.5
+    jump_size_max: float = 2.5
     record_snapshots: bool = False
 
     @classmethod
@@ -60,6 +78,28 @@ class TrainingConfig:
             value = int(getattr(self, name))
             setattr(self, name, value)
         self.lr = float(self.lr)
+        float_fields = [
+            "flat_weight",
+            "trend_weight",
+            "sine_weight",
+            "noisy_sine_weight",
+            "jump_weight",
+            "freq_min",
+            "freq_max",
+            "amplitude_min",
+            "amplitude_max",
+            "trend_min",
+            "trend_max",
+            "offset_min",
+            "offset_max",
+            "noise_min",
+            "noise_max",
+            "jump_prob",
+            "jump_size_min",
+            "jump_size_max",
+        ]
+        for name in float_fields:
+            setattr(self, name, float(getattr(self, name)))
         self.record_snapshots = bool(self.record_snapshots)
         if self.train_series < 1 or self.eval_series < 1:
             raise ValueError("train_series and eval_series must be positive")
@@ -73,6 +113,42 @@ class TrainingConfig:
             raise ValueError("patch_size must divide the fixed length 512 context")
         if self.lr <= 0:
             raise ValueError("lr must be positive")
+        weights = [self.flat_weight, self.trend_weight, self.sine_weight, self.noisy_sine_weight, self.jump_weight]
+        if any(weight < 0 for weight in weights) or sum(weights) <= 0:
+            raise ValueError("family weights must be non-negative and at least one must be positive")
+        for min_name, max_name in [
+            ("freq_min", "freq_max"),
+            ("amplitude_min", "amplitude_max"),
+            ("trend_min", "trend_max"),
+            ("offset_min", "offset_max"),
+            ("noise_min", "noise_max"),
+            ("jump_size_min", "jump_size_max"),
+        ]:
+            if getattr(self, max_name) < getattr(self, min_name):
+                raise ValueError(f"{max_name} must be >= {min_name}")
+        if not 0 <= self.jump_prob <= 1:
+            raise ValueError("jump_prob must be between 0 and 1")
+
+    def family_weights(self) -> dict[str, float]:
+        return {
+            "flat": self.flat_weight,
+            "trend": self.trend_weight,
+            "sine": self.sine_weight,
+            "noisy_sine": self.noisy_sine_weight,
+            "jump": self.jump_weight,
+        }
+
+    def data_kwargs(self) -> dict:
+        return {
+            "family_weights": self.family_weights(),
+            "freq_range": (self.freq_min, self.freq_max),
+            "amplitude_range": (self.amplitude_min, self.amplitude_max),
+            "trend_range": (self.trend_min, self.trend_max),
+            "offset_range": (self.offset_min, self.offset_max),
+            "noise_range": (self.noise_min, self.noise_max),
+            "jump_prob": self.jump_prob,
+            "jump_size_range": (self.jump_size_min, self.jump_size_max),
+        }
 
 
 def iter_batches(data: torch.Tensor, batch_size: int):
@@ -93,6 +169,20 @@ def eval_loss(model: NanoTST, data: torch.Tensor, batch_size: int) -> float:
     if was_training:
         model.train()
     return total_loss / max(n, 1)
+
+
+def eval_family_losses(model: NanoTST, batch, batch_size: int) -> dict[str, float | None]:
+    family_ids = batch.labels.get("family_id")
+    if family_ids is None:
+        return {}
+    losses = {}
+    for family_index, family_name in enumerate(FAMILY_NAMES):
+        idx = torch.where(family_ids == family_index)[0]
+        if len(idx) == 0:
+            losses[family_name] = None
+            continue
+        losses[family_name] = eval_loss(model, batch.series[idx], batch_size)
+    return losses
 
 
 def collect_predictions(model: NanoTST, max_points: int = 160) -> dict:
@@ -174,6 +264,10 @@ def describe_network(config: TrainingConfig) -> dict:
             for label, path, shape, params in modules
         ],
     }
+
+
+def preview_data(config: TrainingConfig) -> dict:
+    return {"families": make_family_preview(asdict(config))}
 
 
 def _count_params(module: torch.nn.Module) -> int:
@@ -347,8 +441,9 @@ class TrainingJob:
     def _run(self) -> None:
         try:
             self._prepare_run_dir()
-            train_batch = generate_labeled_data(n_series=self.config.train_series, seed=self.config.seed)
-            eval_batch = generate_labeled_data(n_series=self.config.eval_series, seed=self.config.eval_seed)
+            data_kwargs = self.config.data_kwargs()
+            train_batch = generate_labeled_data(n_series=self.config.train_series, seed=self.config.seed, **data_kwargs)
+            eval_batch = generate_labeled_data(n_series=self.config.eval_series, seed=self.config.eval_seed, **data_kwargs)
             self.model = NanoTST(
                 patch_size=self.config.patch_size,
                 d_model=self.config.d_model,
@@ -384,11 +479,13 @@ class TrainingJob:
 
                 train_loss = total_loss / max(n, 1)
                 val_loss = eval_loss(self.model, eval_batch.series, self.config.batch_size)
+                val_family_losses = eval_family_losses(self.model, eval_batch, self.config.batch_size)
                 self.predictions = collect_predictions(self.model)
                 row = {
                     "epoch": epoch + 1,
                     "train_loss": train_loss,
                     "val_loss": val_loss,
+                    "val_by_family": val_family_losses,
                     "epoch_seconds": time.perf_counter() - epoch_started,
                     "elapsed_seconds": time.perf_counter() - self.started_at,
                 }
@@ -396,6 +493,7 @@ class TrainingJob:
                     "epoch": row["epoch"],
                     "train_loss": row["train_loss"],
                     "val_loss": row["val_loss"],
+                    "val_by_family": row["val_by_family"],
                     "predictions": self.predictions,
                 }
                 with self.lock:
@@ -449,10 +547,21 @@ class TrainingJob:
         with self.lock, open(path, "w", newline="") as f:
             writer = csv.DictWriter(
                 f,
-                fieldnames=["epoch", "train_loss", "val_loss", "epoch_seconds", "elapsed_seconds"],
+                fieldnames=[
+                    "epoch",
+                    "train_loss",
+                    "val_loss",
+                    *[f"val_{family}_loss" for family in FAMILY_NAMES],
+                    "epoch_seconds",
+                    "elapsed_seconds",
+                ],
             )
             writer.writeheader()
-            writer.writerows(self.history)
+            for row in self.history:
+                csv_row = {key: value for key, value in row.items() if key != "val_by_family"}
+                for family in FAMILY_NAMES:
+                    csv_row[f"val_{family}_loss"] = (row.get("val_by_family") or {}).get(family)
+                writer.writerow(csv_row)
 
     def _write_snapshot(self, snapshot: dict) -> None:
         if not self.config.record_snapshots:

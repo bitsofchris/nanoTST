@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 if __package__ is None:
     sys.path.append(str(Path(__file__).resolve().parents[1]))
 
-from web_train.trainer import TrainerManager, TrainingConfig, describe_network
+from web_train.trainer import TrainerManager, TrainingConfig, describe_network, preview_data
 
 
 HOST = "127.0.0.1"
@@ -64,6 +64,11 @@ class AppHandler(BaseHTTPRequestHandler):
                 payload = self._read_json()
                 config = TrainingConfig.from_payload(payload)
                 self._send_json(describe_network(config))
+                return
+            if parsed.path == "/api/data-preview":
+                payload = self._read_json()
+                config = TrainingConfig.from_payload(payload)
+                self._send_json(preview_data(config))
                 return
             self.send_error(404)
         except Exception as exc:

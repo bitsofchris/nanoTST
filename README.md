@@ -12,7 +12,7 @@ NanoTST is a tiny time-series transformer lab. The goal is to train a small mode
 
 ## Current Status
 
-The first migration copied the working model, labeled data generator, grammar eval, interpretability helpers, and local report runner from the deep-learning monorepo.
+NanoTST now has a working package, CLI report runner, and local web training cockpit. Track the current handoff and next feature ideas in [docs/project-log.md](docs/project-log.md).
 
 ## Setup
 
@@ -45,7 +45,7 @@ runs/interpretability/runs/<run-name>/report.html
 
 ## Next Milestone
 
-Build the local web training cockpit described in [docs/project-plan.md](docs/project-plan.md).
+The next milestone is to add richer synthetic data controls, per-family validation metrics, checkpoint loading, run comparison, and a fixed held-out secret test suite. See [docs/project-plan.md](docs/project-plan.md).
 
 ## Web Training Cockpit
 
