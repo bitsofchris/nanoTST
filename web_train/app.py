@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 if __package__ is None:
     sys.path.append(str(Path(__file__).resolve().parents[1]))
 
-from web_train.trainer import TrainerManager, TrainingConfig, describe_network, preview_data
+from web_train.trainer import TrainerManager, TrainingConfig, describe_network, list_runs, preview_data
 
 
 HOST = "127.0.0.1"
@@ -25,6 +25,9 @@ class AppHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         if parsed.path == "/api/state":
             self._send_json(MANAGER.state())
+            return
+        if parsed.path == "/api/runs":
+            self._send_json(list_runs())
             return
         if parsed.path in {"/", "/index.html"}:
             self._send_file(STATIC_DIR / "index.html", "text/html; charset=utf-8")
@@ -69,6 +72,48 @@ class AppHandler(BaseHTTPRequestHandler):
                 payload = self._read_json()
                 config = TrainingConfig.from_payload(payload)
                 self._send_json(preview_data(config))
+                return
+            if parsed.path == "/api/attention":
+                payload = self._read_json()
+                self._send_json(
+                    MANAGER.attention(
+                        case_name=str(payload.get("case", "sine")),
+                        layer=int(payload.get("layer", 0)),
+                        head=int(payload.get("head", 0)),
+                    )
+                )
+                return
+            if parsed.path == "/api/probes":
+                payload = self._read_json()
+                self._send_json(
+                    MANAGER.probes(
+                        factor=str(payload.get("factor", "family_id")),
+                        summary=str(payload.get("summary", "last")),
+                    )
+                )
+                return
+            if parsed.path == "/api/features":
+                payload = self._read_json()
+                feature_value = payload.get("feature")
+                feature = None if feature_value in {None, ""} else int(feature_value)
+                self._send_json(
+                    MANAGER.features(
+                        layer=str(payload.get("layer", "final_norm")),
+                        factor=str(payload.get("factor", "freq")),
+                        feature=feature,
+                        summary=str(payload.get("summary", "last")),
+                    )
+                )
+                return
+            if parsed.path == "/api/intervention":
+                payload = self._read_json()
+                self._send_json(
+                    MANAGER.intervention(
+                        case_name=str(payload.get("case", "sine")),
+                        target=str(payload.get("target", "blocks.0.attn")),
+                        scale=float(payload.get("scale", 0.0)),
+                    )
+                )
                 return
             self.send_error(404)
         except Exception as exc:

@@ -3,8 +3,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 import math
 
-PATCH_SIZE = 32  # number of time series points per "token"
-CONTEXT_LEN = 512  # length of series, is context length the right name here?
+PATCH_SIZE = 32  # number of time-series points per patch token
+CONTEXT_LEN = 512  # default context window: how many time steps the model reads in one series
 
 
 def generate_data(n_series=1000, length=512, seed=77):
@@ -110,8 +110,10 @@ class PatchEmbedding(nn.Module):
 
     def forward(self, x):
         B, L = x.shape
+        if L % self.ps != 0:
+            raise ValueError(f"series length {L} must be divisible by patch size {self.ps}")
         x = x.view(B, L // self.ps, self.ps)
-        # TODO - what does view() do? why do we reshape?
+        # view groups each series into consecutive patch tokens without copying data.
         return self.proj(x)
 
 
@@ -293,12 +295,13 @@ class TransformerBlock(nn.Module):
 
 
 class TransformerModel(nn.Module):
-    def __init__(self, patch_size=32, d_model=128, n_heads=4, n_layers=4):
+    def __init__(self, patch_size=32, d_model=128, n_heads=4, n_layers=4, context_len=CONTEXT_LEN):
         super().__init__()
         self.ps = patch_size
+        self.context_len = context_len
         self.norm = InstanceNorm()
         self.embed = PatchEmbedding(patch_size, d_model)
-        self.pos = nn.Embedding(CONTEXT_LEN // patch_size, d_model)
+        self.pos = nn.Embedding(context_len // patch_size, d_model)
         # TODO how does this learn positions?
         self.blocks = nn.ModuleList(
             [TransformerBlock(d_model, n_heads) for _ in range(n_layers)]
@@ -309,6 +312,8 @@ class TransformerModel(nn.Module):
 
     def forward(self, x):
         B, L = x.shape
+        if L > self.context_len:
+            raise ValueError(f"series length {L} exceeds model context_len {self.context_len}")
         x_norm = self.norm(x)
         h = self.embed(x_norm)
         h = h + self.pos(torch.arange(h.size(1), device=h.device))
@@ -351,12 +356,13 @@ class GaussianHead(nn.Module):
 
 
 class NanoTST(nn.Module):
-    def __init__(self, patch_size=32, d_model=128, n_heads=4, n_layers=4):
+    def __init__(self, patch_size=32, d_model=128, n_heads=4, n_layers=4, context_len=CONTEXT_LEN):
         super().__init__()
         self.ps = patch_size
+        self.context_len = context_len
         self.norm = InstanceNorm()
         self.embed = PatchEmbedding(patch_size, d_model)
-        self.pos = nn.Embedding(CONTEXT_LEN // patch_size, d_model)
+        self.pos = nn.Embedding(context_len // patch_size, d_model)
         self.blocks = nn.ModuleList(
             [TransformerBlock(d_model, n_heads) for _ in range(n_layers)]
         )
@@ -364,6 +370,8 @@ class NanoTST(nn.Module):
         self.head = GaussianHead(d_model, patch_size)
 
     def forward(self, x):
+        if x.shape[-1] > self.context_len:
+            raise ValueError(f"series length {x.shape[-1]} exceeds model context_len {self.context_len}")
         x_norm = self.norm(x)
         h = self.embed(x_norm)
         h = h + self.pos(torch.arange(h.size(1), device=h.device))

@@ -126,6 +126,27 @@ def fit_linear_probe(x_train, y_train, x_test, y_test, kind="regression", ridge=
     return (1 - ss_res / ss_tot).item()
 
 
+def fit_multiclass_probe(x_train, y_train, x_test, y_test, n_classes=None, ridge=1e-3):
+    """Closed-form one-vs-rest linear classifier, scored by accuracy."""
+    x_train, x_test = _standardize_with_train_stats(x_train.float(), x_test.float())
+    ones_train = torch.ones(x_train.shape[0], 1)
+    ones_test = torch.ones(x_test.shape[0], 1)
+    x_train = torch.cat([x_train, ones_train], dim=1)
+    x_test = torch.cat([x_test, ones_test], dim=1)
+
+    y_train = y_train.long().reshape(-1)
+    y_test = y_test.long().reshape(-1)
+    if n_classes is None:
+        n_classes = int(torch.max(y_train).item()) + 1
+    target = torch.zeros(x_train.shape[0], n_classes)
+    target[torch.arange(x_train.shape[0]), y_train] = 1.0
+
+    eye = torch.eye(x_train.shape[1])
+    weights = torch.linalg.solve(x_train.T @ x_train + ridge * eye, x_train.T @ target)
+    pred = torch.argmax(x_test @ weights, dim=1)
+    return (pred == y_test).float().mean().item()
+
+
 def probe_concepts(model, series, labels, layer_names=None, train_frac=0.8, summary="last"):
     """Score how linearly decodable each concept is from each chosen layer."""
     cache, _attn, _output = capture_activations(model, series)
@@ -136,23 +157,34 @@ def probe_concepts(model, series, labels, layer_names=None, train_frac=0.8, summ
     split = max(1, int(n * train_frac))
     results = []
     concepts = {
+        "family_id": "multiclass",
         "trend": "regression",
         "freq": "regression",
         "amplitude": "regression",
+        "offset": "regression",
         "noise_std": "regression",
         "has_jump": "binary",
+        "jump_size": "regression",
     }
 
     for layer in layer_names:
         x = summarize_tokens(cache[layer], mode=summary)
         for concept, kind in concepts.items():
-            score = fit_linear_probe(
-                x[:split],
-                labels[concept][:split],
-                x[split:],
-                labels[concept][split:],
-                kind=kind,
-            )
+            if kind == "multiclass":
+                score = fit_multiclass_probe(
+                    x[:split],
+                    labels[concept][:split],
+                    x[split:],
+                    labels[concept][split:],
+                )
+            else:
+                score = fit_linear_probe(
+                    x[:split],
+                    labels[concept][:split],
+                    x[split:],
+                    labels[concept][split:],
+                    kind=kind,
+                )
             results.append(ProbeResult(layer=layer, concept=concept, score=score))
     return results
 

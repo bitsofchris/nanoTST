@@ -114,8 +114,10 @@ def make_concept_cases(length=512):
     }
 
 
-def make_family_preview(config, length=512, max_points=180):
+def make_family_preview(config, length=None, max_points=180):
     """Generate one display sample per family using the same knobs as training."""
+    if length is None:
+        length = int(config.get("series_length", 512))
     previews = {}
     for offset, family in enumerate(FAMILY_NAMES):
         weights = {name: (1.0 if name == family else 0.0) for name in FAMILY_NAMES}

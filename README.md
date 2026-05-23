@@ -14,6 +14,8 @@ NanoTST is a tiny time-series transformer lab. The goal is to train a small mode
 
 NanoTST now has a working package, CLI report runner, and local web training cockpit. Track the current handoff and next feature ideas in [docs/project-log.md](docs/project-log.md).
 
+For a practical workflow, see [docs/learning-guide.md](docs/learning-guide.md).
+
 ## Setup
 
 ```bash
@@ -45,7 +47,7 @@ runs/interpretability/runs/<run-name>/report.html
 
 ## Next Milestone
 
-The next milestone is to add richer synthetic data controls, per-family validation metrics, checkpoint loading, run comparison, and a fixed held-out secret test suite. See [docs/project-plan.md](docs/project-plan.md).
+The next milestone is to add checkpoint loading, evaluation-only mode, named data presets, and a fixed held-out secret test suite. See [docs/project-plan.md](docs/project-plan.md).
 
 ## Web Training Cockpit
 

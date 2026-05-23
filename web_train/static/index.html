@@ -13,19 +13,23 @@
       <span id="status" class="status">idle</span>
     </div>
 
+    <div class="actions">
+      <button id="start" type="button">Start</button>
+      <button id="pause" type="button">Pause</button>
+      <button id="stop" type="button">Stop</button>
+      <button id="save" type="button">Save</button>
+    </div>
+
     <form id="config-form">
       <fieldset>
-        <legend>Run</legend>
+        <legend>Training Schedule</legend>
         <label>Run name <input name="run_name" placeholder="web_smoke"></label>
         <div class="split">
-          <label>Train series <input name="train_series" type="number" value="500" min="1"></label>
-          <label>Eval series <input name="eval_series" type="number" value="150" min="1"></label>
-        </div>
-        <div class="split">
           <label>Epochs <input name="epochs" type="number" value="25" min="1"></label>
-          <label>Batch <input name="batch_size" type="number" value="64" min="1"></label>
+          <label>Batch size <input name="batch_size" type="number" value="64" min="1"></label>
         </div>
         <label>Learning rate <input name="lr" type="number" value="0.0003" min="0.000001" step="0.0001"></label>
+        <div id="training-schedule-summary" class="schedule-summary"></div>
       </fieldset>
 
       <fieldset>
@@ -36,28 +40,48 @@
         </div>
         <div class="split">
           <label>Layers <input name="n_layers" type="number" value="2" min="1"></label>
+          <label>Series length <input name="series_length" type="number" value="512" min="32" step="32"></label>
+        </div>
+        <div class="split">
           <label>Patch <input name="patch_size" type="number" value="32" min="1"></label>
         </div>
       </fieldset>
 
       <fieldset>
-        <legend>Data Mix</legend>
+        <legend>Data Mix Weights</legend>
+        <label>Preset <select id="data-preset">
+          <option value="custom">Custom</option>
+          <option value="flat_only">Flat only</option>
+          <option value="trend_only">Trend only</option>
+          <option value="sine_only">Sine only</option>
+          <option value="noisy_sine_only">Noisy sine only</option>
+          <option value="jump_only">Jump only</option>
+          <option value="mixed">Mixed</option>
+          <option value="high_frequency">High frequency</option>
+        </select></label>
+        <p class="field-help">Weights control how often each family appears. 0 disables a family. Ratios matter, not absolute values.</p>
         <div class="split">
-          <label>Flat <input name="flat_weight" type="number" value="1" min="0" step="0.1"></label>
-          <label>Trend <input name="trend_weight" type="number" value="1" min="0" step="0.1"></label>
+          <label>Train generated series <input name="train_series" type="number" value="500" min="1"></label>
+          <label>Eval generated series <input name="eval_series" type="number" value="150" min="1"></label>
         </div>
         <div class="split">
-          <label>Sine <input name="sine_weight" type="number" value="1" min="0" step="0.1"></label>
-          <label>Noisy sine <input name="noisy_sine_weight" type="number" value="1" min="0" step="0.1"></label>
+          <label>Flat weight <input name="flat_weight" type="number" value="1" min="0" step="0.1"></label>
+          <label>Trend weight <input name="trend_weight" type="number" value="1" min="0" step="0.1"></label>
         </div>
         <div class="split">
-          <label>Jump <input name="jump_weight" type="number" value="1" min="0" step="0.1"></label>
+          <label>Sine weight <input name="sine_weight" type="number" value="1" min="0" step="0.1"></label>
+          <label>Noisy sine weight <input name="noisy_sine_weight" type="number" value="1" min="0" step="0.1"></label>
+        </div>
+        <div class="split">
+          <label>Jump weight <input name="jump_weight" type="number" value="1" min="0" step="0.1"></label>
           <label>Jump prob <input name="jump_prob" type="number" value="1" min="0" max="1" step="0.05"></label>
         </div>
+        <div id="mix-ratios" class="mix-ratios"></div>
       </fieldset>
 
       <fieldset>
-        <legend>Factor Ranges</legend>
+        <legend>Data Factor Ranges</legend>
+        <p class="field-help">These ranges control the latent values used when generating synthetic series. Narrow ranges are easier; wider ranges create more varied examples.</p>
         <div class="split">
           <label>Freq min <input name="freq_min" type="number" value="2" step="0.5"></label>
           <label>Freq max <input name="freq_max" type="number" value="20" step="0.5"></label>
@@ -97,13 +121,6 @@
       </label>
     </form>
 
-    <div class="actions">
-      <button id="start" type="button">Start</button>
-      <button id="pause" type="button">Pause</button>
-      <button id="resume" type="button">Resume</button>
-      <button id="stop" type="button">Stop</button>
-      <button id="save" type="button">Save</button>
-    </div>
   </aside>
 
   <main>
@@ -121,15 +138,40 @@
     </header>
 
     <nav class="tabs">
-      <button class="active" data-tab="training">Training</button>
-      <button data-tab="data">Data</button>
-      <button data-tab="predictions">Predictions</button>
-      <button data-tab="replay">Replay</button>
+      <button class="active" data-tab="predictions">Predictions</button>
       <button data-tab="network">Network</button>
-      <button data-tab="runs">Run</button>
+      <button data-tab="training">Training</button>
+      <button data-tab="data">Data</button>
+      <button data-tab="replay">Replay</button>
+      <button data-tab="interpret">Interpret</button>
+      <button data-tab="runs">Runs</button>
     </nav>
 
-    <section id="training" class="tab active">
+    <section id="network" class="tab">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Network Overview</h2>
+          <strong><span id="network-total">-- params</span> | live from controls</strong>
+        </div>
+        <div id="network-overview" class="network-overview"></div>
+      </div>
+      <div class="panel metric-panel">
+        <div class="panel-head">
+          <h2>Detailed Tensor Flow</h2>
+          <strong>Shapes update from model controls</strong>
+        </div>
+        <div id="network-flow" class="network-flow"></div>
+        <div id="network-diagram" class="network-diagram"></div>
+        <table class="network-table">
+          <thead>
+            <tr><th>Layer</th><th>Path</th><th>Shape</th><th>Params</th></tr>
+          </thead>
+          <tbody id="network-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="training" class="tab">
       <div class="panel">
         <div class="panel-head">
           <h2>Loss</h2>
@@ -138,12 +180,26 @@
       </div>
       <div class="panel metric-panel">
         <div class="panel-head">
+          <h2>Naive-Scaled Scores</h2>
+          <strong>Less than 1 beats naive</strong>
+        </div>
+        <canvas id="baseline-chart" width="920" height="260"></canvas>
+        <table>
+          <thead>
+            <tr><th>Score</th><th>Value</th><th>Change</th></tr>
+          </thead>
+          <tbody id="baseline-rows"></tbody>
+        </table>
+      </div>
+      <div class="panel metric-panel">
+        <div class="panel-head">
           <h2>Per-Family Validation</h2>
           <strong id="family-metric-epoch">--</strong>
         </div>
+        <canvas id="family-loss-chart" width="920" height="300"></canvas>
         <table>
           <thead>
-            <tr><th>Family</th><th>Validation loss</th></tr>
+            <tr><th>Family</th><th>Validation loss</th><th>Change</th></tr>
           </thead>
           <tbody id="family-metric-rows"></tbody>
         </table>
@@ -151,6 +207,31 @@
     </section>
 
     <section id="data" class="tab">
+      <div class="data-workspace">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Generator Mix</h2>
+            <strong id="data-series-summary">--</strong>
+          </div>
+          <div id="data-mix-summary" class="mix-ratios"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Factor Ranges</h2>
+            <button id="save-data-config" type="button">Save data config</button>
+          </div>
+          <table>
+            <tbody id="data-range-rows"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel metric-panel">
+        <div class="panel-head">
+          <h2>Saved Data Configs</h2>
+          <button id="clear-data-configs" type="button">Clear saved</button>
+        </div>
+        <div id="saved-data-configs" class="saved-configs"></div>
+      </div>
       <div class="panel">
         <div class="panel-head">
           <h2>Data Samples</h2>
@@ -160,7 +241,17 @@
       </div>
     </section>
 
-    <section id="predictions" class="tab">
+    <section id="predictions" class="tab active">
+      <div class="panel prediction-toolbar">
+        <div class="panel-head">
+          <h2>Prediction Scale</h2>
+          <div class="segmented-control" id="prediction-mode">
+            <button type="button" class="active" data-mode="original">Original</button>
+            <button type="button" data-mode="normalized">Normalized</button>
+          </div>
+        </div>
+        <p class="field-help">Original restores the generated series offset and scale. Normalized shows the centered/scaled values the model trains on, so the difference is largest for flat or strongly offset examples.</p>
+      </div>
       <div id="prediction-grid" class="prediction-grid"></div>
     </section>
 
@@ -178,27 +269,116 @@
       <div id="replay-grid" class="prediction-grid"></div>
     </section>
 
-    <section id="network" class="tab">
+    <section id="interpret" class="tab">
       <div class="panel">
         <div class="panel-head">
-          <h2>Network</h2>
-          <strong id="network-total">-- params</strong>
+          <h2>Latent Factor Probes <button class="info-button" type="button" title="A probe is a small readout trained on frozen activations. It asks whether a known data factor is easy to read at each layer.">?</button></h2>
+          <strong id="probe-status">Run a model first</strong>
         </div>
-        <div id="network-flow" class="network-flow"></div>
-        <div id="network-diagram" class="network-diagram"></div>
-        <table class="network-table">
+        <div class="interpret-controls probe-controls">
+          <label>Factor <select id="probe-factor"></select></label>
+          <label>Summary <select id="probe-summary">
+            <option value="last">Last patch</option>
+            <option value="mean">Mean over patches</option>
+          </select></label>
+          <button id="load-probes" type="button">Run probes</button>
+        </div>
+        <canvas id="probe-chart" width="920" height="300"></canvas>
+        <table>
           <thead>
-            <tr><th>Layer</th><th>Path</th><th>Shape</th><th>Params</th></tr>
+            <tr><th>Layer</th><th>Score</th><th>Metric</th></tr>
           </thead>
-          <tbody id="network-rows"></tbody>
+          <tbody id="probe-rows"></tbody>
         </table>
+      </div>
+
+      <div class="panel metric-panel">
+        <div class="panel-head">
+          <h2>Feature Browser <button class="info-button" type="button" title="This first browser treats one activation dimension as a candidate feature. Top examples show which traces make it fire most strongly.">?</button></h2>
+          <strong id="feature-status">Activation dimensions</strong>
+        </div>
+        <div class="interpret-controls feature-controls">
+          <label>Layer <select id="feature-layer"></select></label>
+          <label>Rank by factor <select id="feature-factor"></select></label>
+          <label>Feature <select id="feature-select"></select></label>
+          <button id="load-feature" type="button">Browse</button>
+        </div>
+        <div class="feature-layout">
+          <div>
+            <canvas id="feature-histogram" width="420" height="240"></canvas>
+            <table>
+              <thead>
+                <tr><th>Factor</th><th>Correlation</th></tr>
+              </thead>
+              <tbody id="feature-correlations"></tbody>
+            </table>
+          </div>
+          <div id="feature-examples" class="feature-examples"></div>
+        </div>
+      </div>
+
+      <div class="panel metric-panel">
+        <div class="panel-head">
+          <h2>Intervention <button class="info-button" type="button" title="An intervention temporarily changes one component during an eval example. Scale 1 is normal, 0 ablates, below 1 dampens, and above 1 amplifies.">?</button></h2>
+          <strong id="intervention-status">Counterfactual</strong>
+        </div>
+        <div class="interpret-controls intervention-controls">
+          <label>Case <select id="intervention-case"></select></label>
+          <label>Target <select id="intervention-target"></select></label>
+          <label>Scale <input id="intervention-scale" type="range" min="0" max="2" step="0.05" value="0"></label>
+          <button id="run-intervention" type="button">Run</button>
+        </div>
+        <div class="scale-readout">Scale <strong id="intervention-scale-label">0.00</strong> | loss delta <strong id="intervention-delta">--</strong></div>
+        <canvas id="intervention-chart" width="920" height="320"></canvas>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Attention <button class="info-button" type="button" title="Attention shows which earlier patches each patch reads from. It is useful context, but by itself it is observational rather than causal.">?</button></h2>
+          <strong id="attention-status">Run a model first</strong>
+        </div>
+        <div class="interpret-controls">
+          <label>Case <select id="attention-case"></select></label>
+          <label>Layer <select id="attention-layer"></select></label>
+          <label>Head <select id="attention-head"></select></label>
+          <button id="load-attention" type="button">Load</button>
+        </div>
+        <canvas id="attention-heatmap" width="760" height="560"></canvas>
       </div>
     </section>
 
     <section id="runs" class="tab">
-      <div class="panel">
+      <div class="panel run-list-panel">
         <div class="panel-head">
-          <h2>Artifacts</h2>
+          <h2>Run Comparison</h2>
+          <button id="refresh-runs" type="button">Refresh</button>
+        </div>
+        <div class="table-scroll">
+          <table class="runs-table">
+            <thead>
+              <tr>
+                <th>Run</th>
+                <th>Epochs</th>
+                <th>Model</th>
+                <th>Final val</th>
+                <th>Best val</th>
+                <th>MASE</th>
+                <th>Seasonal MASE</th>
+                <th>Flat</th>
+                <th>Trend</th>
+                <th>Sine</th>
+                <th>Noisy</th>
+                <th>Jump</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody id="runs-rows"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel metric-panel">
+        <div class="panel-head">
+          <h2>Current Run Artifacts</h2>
         </div>
         <table>
           <tbody>
